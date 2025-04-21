@@ -1,19 +1,23 @@
-import { GoogleGenerativeAI, GenerativeModel } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { GeminiConfig, GeminiResponse } from './types';
 
 class GeminiClientWrapper {
-    private client: GoogleGenerativeAI | null = null;
-    private model: GenerativeModel | null = null;
+    private model: GoogleGenAI | null = null;
     private apiKey: string | null = null;
 
     initialize(config: GeminiConfig): GeminiResponse {
         try {
             console.log('[Gemini] Initializing client with config:', { ...config, apiKey: '[REDACTED]' });
             this.apiKey = config.apiKey;
-            console.log('[Gemini] Creating GoogleGenerativeAI instance...');
-            this.client = new GoogleGenerativeAI(this.apiKey);
-            console.log('[Gemini] Configuring model with settings...', this.client);
-            this.model = this.client.getGenerativeModel({ model: "gemini-2.0-flash", safetySettings: [], generationConfig: { temperature: 0.9, maxOutputTokens: 2048 } });
+            console.log('[Gemini] Creating GenerativeModel instance...');
+            this.model = new GoogleGenAI({
+                // model: 'gemini-pro',
+                apiKey: this.apiKey,
+                // generationConfig: {
+                //     temperature: 0.9,
+                //     maxOutputTokens: 2048
+                // }
+            });
             console.log('[Gemini] Client initialized successfully');
             return { success: true };
         } catch (error) {
@@ -30,11 +34,15 @@ class GeminiClientWrapper {
                 throw new Error('Gemini client not initialized');
             }
             console.log('[Gemini] Generating content...');
-            const result = await this.model.generateContent(prompt);
-            console.log('[Gemini] Content generated, getting response...');
-            const response = await result.response;
+            const result = await this.model.models.generateContent({
+                model: 'gemini-2.0-flash-001',
+                contents: prompt,
+              });
+            console.log('[Gemini] Content generated, getting response...', result);
+            const response = await result;
+    
             console.log('[Gemini] Extracting text from response...');
-            const text = await response.text();
+            const text = response.text;
             console.log('[Gemini] Message sent successfully');
             return { success: true, message: text };
         } catch (error) {

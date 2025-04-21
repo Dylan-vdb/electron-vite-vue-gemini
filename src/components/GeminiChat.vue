@@ -62,7 +62,7 @@ async function initializeGemini(isAuto: boolean) {
     console.log('[Frontend] Initialization response:', response);
     if (response.success) {
       isInitialized.value = true;
-      debugger;
+
       // Save the key to localStorage only if not auto-init (i.e., user just entered it)
       if (!isAuto) {
         localStorage.setItem(LOCAL_STORAGE_KEY, apiKey.value);
