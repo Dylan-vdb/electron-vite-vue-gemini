@@ -1,4 +1,5 @@
 import { ipcRenderer, contextBridge } from 'electron'
+import { setupGeminiAPI } from './gemini'
 
 // --------- Expose some API to the Renderer process ---------
 contextBridge.exposeInMainWorld('ipcRenderer', {
@@ -22,6 +23,9 @@ contextBridge.exposeInMainWorld('ipcRenderer', {
   // You can expose other APTs you need here.
   // ...
 })
+
+// Setup Gemini API
+setupGeminiAPI()
 
 // --------- Preload scripts loading ---------
 function domReady(condition: DocumentReadyState[] = ['complete', 'interactive']) {
