@@ -8,11 +8,12 @@ class GeminiClientWrapper {
         this.apiKey = null;
         this.mcpClient = null;
         this.mcpTools = null;
+        this.chat = null;
     }
 
     async initialize(config) {
         try {
-            console.log('[Gemini] Initializing client with config:', { ...config, apiKey: '[REDACTED]' });
+            // console.log('[Gemini] Initializing client with config:', { ...config, apiKey: '[REDACTED]' });
             this.apiKey = config.apiKey;
             
             // Initialize MCP Client
@@ -28,23 +29,53 @@ class GeminiClientWrapper {
 
             await this.mcpClient.connect(serverParams);
             
-            // Get MCP tools
-            const mcpToolsResponse = await this.mcpClient.listTools();
-            this.mcpTools = mcpToolsResponse.tools.map((tool) => {
-                const parameters = Object.fromEntries(
-                    Object.entries(tool.inputSchema).filter(([key]) => !["additionalProperties", "$schema"].includes(key))
-                );
-                return {
-                    name: tool.name,
-                    description: tool.description,
-                    parameters: parameters
-                };
-            });
+           // Get MCP tools
+           const mcpToolsResponse = await this.mcpClient.listTools();
+// In your initialize function, modify the mcpTools mapping:
+this.mcpTools = mcpToolsResponse.tools.map((tool) => {
+    // Create a simplified parameters object
+    const simplifiedParameters = {
+        type: tool.inputSchema.type,
+        properties: tool.inputSchema.properties,
+        required: tool.inputSchema.required
+        // Intentionally omitting $schema and additionalProperties for testing
+    };
+    console.log(`[Gemini] Simplified Parameters for ${tool.name}:`, JSON.stringify(simplifiedParameters, null, 2)); // Log the simplified version
 
+    return {
+        name: tool.name,
+        description: tool.description,
+        parameters: simplifiedParameters // Use the simplified schema
+    };
+});
+console.log('[Gemini] Formatted Tools with Simplified Schema:', JSON.stringify(this.mcpTools, null, 2));
             // Initialize Gemini
             this.model = new GoogleGenAI({ apiKey: this.apiKey });
             
-            console.log('[Gemini] Client initialized successfully');
+            // Initialize chat with the generative model
+            this.chat = this.model.chats.create({
+                model: "gemini-1.5-pro-latest",
+                // model: "gemini-2.5-flash-preview-4-17",
+                config:{
+                    tools: [{
+                        functionDeclarations: this.mcpTools
+                    }],
+                },
+                history: [
+                    {
+                      role: "user",
+                      parts: [{ text: "Hello" }],
+                    },
+                    {
+                      role: "model",
+                      parts: [{ text: "Great to meet you. What would you like to know?" }],
+                    },
+                  ],
+            })
+
+         
+            
+            // console.log('[Gemini] Client initialized successfully');
             return { success: true };
         } catch (error) {
             console.error('[Gemini] Initialization failed:', error);
@@ -54,38 +85,100 @@ class GeminiClientWrapper {
 
     async sendMessage(prompt) {
         try {
-            console.log('[Gemini] Sending message:', { prompt: prompt.substring(0, 50) + '...' });
-            if (!this.model || !this.mcpClient || !this.mcpTools) {
+            console.log('[Gemini] Sending message:', { prompt: prompt.substring(0, 100) + '...' });
+            if (!this.model || !this.mcpClient || !this.mcpTools || !this.chat) {
                 throw new Error('Gemini client not initialized');
             }
 
-            const response = await this.model.models.generateContent({
-                model: "gemini-2.0-flash",
-                contents: prompt,
-                config: {
-                    tools: [{
-                        functionDeclarations: this.mcpTools
-                    }],
-                },
-            });
+            // Send the user's message to the chat
+            const result = await this.chat.sendMessage({message: prompt}); // Removed redundant await
+            const response = result; // Access the response object correctly
 
-            if (response.functionCalls && response.functionCalls.length > 0) {
-                const functionCall = response.functionCalls[0];
-                console.log(`[Gemini] Function to call: ${functionCall.name}`);
-                console.log(`[Gemini] Arguments: ${JSON.stringify(functionCall.args)}`);
-                
-                const result = await this.mcpClient.callTool({
-                    name: functionCall.name, 
-                    arguments: functionCall.args
-                });
-                
-                return { success: true, message: result.content[0].text };
+            console.log('[Gemini] Initial Response:', JSON.stringify(result, null, 2));
+
+            if (response?.candidates?.[0]?.content?.parts) {
+                const parts = response.candidates[0].content.parts;
+                let functionCallPart = null;
+
+                // Check if the model wants to call a function
+                for (const part of parts) {
+                    if (part.functionCall) {
+                        functionCallPart = part.functionCall;
+                        break; // Assume only one function call per turn for now
+                    }
+                }
+
+                if (functionCallPart) {
+                    const functionName = functionCallPart.name;
+                    const functionArgs = functionCallPart.args;
+
+                    console.log(`[Gemini] Model requests function call: ${functionName}`);
+                    console.log(`[Gemini] Arguments:`, functionArgs);
+
+                    // --- FIX: Call the actual tool with the correct arguments ---
+                    let toolResultContent;
+                    try {
+                        const toolResponse = await this.mcpClient.callTool({
+                            name: functionName,
+                            arguments: functionArgs // Pass the arguments from the model
+                        });
+                        console.log(`[Gemini] Tool Response from MCP:`, toolResponse);
+                        // --- IMPORTANT: Adapt based on actual toolResponse structure ---
+                        // Assuming toolResponse.result is the data to send back
+                        toolResultContent = toolResponse.result || toolResponse; // Adjust as needed
+
+                    } catch (toolError) {
+                         console.error(`[Gemini] Error calling MCP tool '${functionName}':`, toolError);
+                         // Inform the model that the tool execution failed
+                         toolResultContent = { error: `Failed to execute tool ${functionName}: ${toolError.message}` };
+                    }
+
+
+                    // --- Send the function response back to the model ---
+                    console.log(`[Gemini] Sending function response back to model:`, toolResultContent);
+                    // TODO Fix what happens here.
+                    const functionResponseResult = await this.chat.sendMessage([
+                        { // Use the specific format for sending function results
+                            functionResponse: {
+                                name: functionName,
+                                response: {
+                                    // The actual content/result from your tool
+                                    // Needs to be structured correctly, often as an object
+                                    content: toolResultContent,
+                                }
+                            }
+                        }
+                    ]);
+
+                    const finalResponse = functionResponseResult.response;
+                    console.log('[Gemini] Final Response after function call:', JSON.stringify(finalResponse, null, 2));
+
+                    // --- Extract text from the FINAL response ---
+                    const finalText = finalResponse?.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('\n') || "Function called, but no text response generated.";
+                    return { success: true, message: finalText };
+
+                } else {
+                    // --- Handle regular text response (no function call) ---
+                    const text = parts.map(p => p.text).filter(Boolean).join('\n'); // Combine text from all parts
+                     console.log("[Gemini] Model's text response:", text);
+                     if (text) {
+                         return { success: true, message: text };
+                     } else {
+                         console.warn("[Gemini] Received response with no text and no function call.");
+                         return { success: true, message: "" }; // Or handle as an error/empty response
+                     }
+                }
             } else {
-                return { success: true, message: response.text };
+                 console.warn('[Gemini] Received an empty or invalid response structure.');
+                return { success: false, error: 'Received an empty or invalid response structure.' };
             }
         } catch (error) {
             console.error('[Gemini] Message sending failed:', error);
-            return { success: false, error: error.message };
+             // Check for specific API errors if possible
+             if (error.message) {
+                 return { success: false, error: error.message };
+             }
+             return { success: false, error: 'An unknown error occurred during message sending.' };
         }
     }
 
