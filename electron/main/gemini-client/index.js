@@ -19,7 +19,13 @@ class GeminiClientWrapper {
             // Initialize MCP Client
             const serverParams = new StdioClientTransport({
                 command: "npx",
-                args: ["-y", "@philschmid/weather-mcp"]
+                args: [
+                    "-y",
+                    "@modelcontextprotocol/server-filesystem",
+                    "D:\\Documents",
+                    "C:",
+                    "C:\\Code"
+                ]
             });
 
             this.mcpClient = new Client({
@@ -33,19 +39,33 @@ class GeminiClientWrapper {
            const mcpToolsResponse = await this.mcpClient.listTools();
 // In your initialize function, modify the mcpTools mapping:
 this.mcpTools = mcpToolsResponse.tools.map((tool) => {
-    // Create a simplified parameters object
-    const simplifiedParameters = {
-        type: tool.inputSchema.type,
-        properties: tool.inputSchema.properties,
-        required: tool.inputSchema.required
-        // Intentionally omitting $schema and additionalProperties for testing
+    // Create a simplified parameters object with deep cleaning of additionalProperties
+    const cleanSchema = (schema) => {
+        if (typeof schema !== 'object' || schema === null) return schema;
+        
+        const cleaned = { ...schema };
+        delete cleaned.additionalProperties;
+        delete cleaned.$schema;
+        
+        if (cleaned.properties) {
+            cleaned.properties = Object.fromEntries(
+                Object.entries(cleaned.properties).map(([key, value]) => [key, cleanSchema(value)])
+            );
+        }
+        
+        if (cleaned.items) {
+            cleaned.items = cleanSchema(cleaned.items);
+        }
+        
+        return cleaned;
     };
-    console.log(`[Gemini] Simplified Parameters for ${tool.name}:`, JSON.stringify(simplifiedParameters, null, 2)); // Log the simplified version
+
+    const simplifiedParameters = cleanSchema(tool.inputSchema);
 
     return {
         name: tool.name,
         description: tool.description,
-        parameters: simplifiedParameters // Use the simplified schema
+        parameters: simplifiedParameters
     };
 });
 console.log('[Gemini] Formatted Tools with Simplified Schema:', JSON.stringify(this.mcpTools, null, 2));
@@ -91,8 +111,8 @@ console.log('[Gemini] Formatted Tools with Simplified Schema:', JSON.stringify(t
             }
 
             // Send the user's message to the chat
-            const result = await this.chat.sendMessage({message: prompt}); // Removed redundant await
-            const response = result; // Access the response object correctly
+            const result = await this.chat.sendMessage({message: prompt}); 
+            const response = result; 
 
             console.log('[Gemini] Initial Response:', JSON.stringify(result, null, 2));
 
@@ -125,7 +145,7 @@ console.log('[Gemini] Formatted Tools with Simplified Schema:', JSON.stringify(t
                         console.log(`[Gemini] Tool Response from MCP:`, toolResponse);
                         // --- IMPORTANT: Adapt based on actual toolResponse structure ---
                         // Assuming toolResponse.result is the data to send back
-                        toolResultContent = toolResponse.result || toolResponse; // Adjust as needed
+                        toolResultContent = toolResponse.content
 
                     } catch (toolError) {
                          console.error(`[Gemini] Error calling MCP tool '${functionName}':`, toolError);
@@ -137,20 +157,22 @@ console.log('[Gemini] Formatted Tools with Simplified Schema:', JSON.stringify(t
                     // --- Send the function response back to the model ---
                     console.log(`[Gemini] Sending function response back to model:`, toolResultContent);
                     // TODO Fix what happens here.
-                    const functionResponseResult = await this.chat.sendMessage([
-                        { // Use the specific format for sending function results
-                            functionResponse: {
-                                name: functionName,
-                                response: {
-                                    // The actual content/result from your tool
-                                    // Needs to be structured correctly, often as an object
-                                    content: toolResultContent,
+                    const functionResponseResult = await this.chat.sendMessage({
+                        message: {
+                            role: "function",
+                            parts: [{
+                                functionResponse: {
+                                    name: functionName,
+                                    response: {
+                                        name: functionName,
+                                        content: toolResultContent
+                                    }
                                 }
-                            }
+                            }]
                         }
-                    ]);
+                    });
 
-                    const finalResponse = functionResponseResult.response;
+                    const finalResponse = functionResponseResult;
                     console.log('[Gemini] Final Response after function call:', JSON.stringify(finalResponse, null, 2));
 
                     // --- Extract text from the FINAL response ---
