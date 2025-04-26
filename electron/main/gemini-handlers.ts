@@ -1,7 +1,7 @@
 // electron/main/gemini-handlers.ts
 
 import { ipcMain } from 'electron';
-import { FileSystemAgent } from './gemini-client';
+import { FileSystemAgent } from './gemini-client/FileSystemAgent';
 import type { GeminiConfig } from './gemini-client/types';
 
 // Declare variables outside the setup function to maintain state

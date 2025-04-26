@@ -37,7 +37,7 @@ async function main() {
         const testPrompts = [
             // 'List files in D:\\Documents',
             // 'Create a new folder named "test" in D:\\Documents. In that folder create a file named "test.txt" with the content "Hello, World!"',
-            'In D:\\Documents\\test02 create a file named "test2.txt" with the content "Hello, World!"',
+            'In D:\\Documents\\test create a file named "testInside.txt" with the content "Hello, World Too!"',
             // 'What is the weather like?' // Should get a text response explaining this is for filesystem operations only
         ];
 

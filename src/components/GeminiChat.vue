@@ -1,3 +1,4 @@
+
 <template>
   <div class="gemini-chat">
     <div class="chat-container">
@@ -32,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+// @ts-nocheck
 import { ref, onMounted } from 'vue';
 import type { GeminiMessage } from '../../electron/main/gemini-client/types';
 
