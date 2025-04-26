@@ -64,7 +64,7 @@ export class BaseAgent {
         // Default configuration that can be overridden
         this.mcpServerCommand = options.mcpServerCommand || "npx";
         this.mcpServerArgs = options.mcpServerArgs || [];
-        this.modelName = options.modelName || "gemini-1.5-pro-latest";
+        this.modelName = options.modelName || "gemini-1.5-flash-8b";
         this.clientName = options.clientName || "mcp-agent";
         this.clientVersion = options.clientVersion || "1.0.0";
         this.systemInstruction = options.systemInstruction || "";
