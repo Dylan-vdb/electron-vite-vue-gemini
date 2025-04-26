@@ -12,4 +12,7 @@ export interface GeminiResponse {
 
 export interface GeminiConfig {
     apiKey: string;
+    mcpServerArgs?: string[];
+    mcpServerCommand?: string;
+    modelName?: string;
 }

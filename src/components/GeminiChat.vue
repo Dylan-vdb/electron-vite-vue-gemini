@@ -58,7 +58,10 @@ async function initializeGemini(isAuto: boolean) {
     if (!apiKey.value.trim()) {
       throw new Error('API key cannot be empty');
     }
-    const response = await window.geminiAPI.initialize({ apiKey: apiKey.value });
+    const response = await window.geminiAPI.initialize({
+      apiKey: apiKey.value,
+      mcpServerArgs: ['--workspace', '.'] // Default workspace configuration
+    });
     console.log('[Frontend] Initialization response:', response);
     if (response.success) {
       isInitialized.value = true;
@@ -217,7 +220,7 @@ button:disabled {
 declare global {
   interface Window {
     geminiAPI: {
-      initialize: (config: { apiKey: string }) => Promise<{ success: boolean; error?: string }>;
+      initialize: (config: { apiKey: string; mcpServerArgs?: string[] }) => Promise<{ success: boolean; error?: string }>;
       sendMessage: (prompt: string) => Promise<{ success: boolean; message?: string; error?: string }>;
     };
   }
